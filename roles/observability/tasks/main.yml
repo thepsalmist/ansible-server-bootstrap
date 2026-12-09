@@ -54,6 +54,15 @@
   changed_when: false
   check_mode: false
 
+# An app with its proxy off still lists Dokku's default vhost, which nothing serves.
+- name: Read whether each app's proxy is on
+  ansible.builtin.command:
+    argv: [dokku, "proxy:report", "{{ item }}", --proxy-enabled]
+  loop: "{{ observability_apps.stdout_lines }}"
+  register: observability_app_proxies
+  changed_when: false
+  check_mode: false
+
 - name: Write the health check targets
   ansible.builtin.copy:
     content: "{{ observability_probes | to_nice_json }}\n"
@@ -62,7 +71,7 @@
   vars:
     observability_probes: >-
       {%- set probes = [] -%}
-      {%- for result in observability_app_domains.results -%}
+      {%- for result, proxy in observability_app_domains.results | zip(observability_app_proxies.results) if proxy.stdout == 'true' -%}
       {%- for domain in result.stdout.split() -%}
       {%- set _ = probes.append({'targets': ['https://' ~ domain ~ '/healthz'], 'labels': {'app': result.item}}) -%}
       {%- endfor -%}
