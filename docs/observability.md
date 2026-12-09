@@ -15,11 +15,15 @@
    | Alloy | Ships container logs, Dokku's nginx access logs, `/var/log/fail2ban.log` and the journal units in `observability_journal_units`. Receives apps' OTLP traces and metrics and forwards them to Tempo and Prometheus |
    | node-exporter | Host metrics |
    | cAdvisor | Per-container CPU, memory and network |
-   | blackbox-exporter | Probes `https://<domain>/healthz` for every Dokku app domain |
+   | blackbox-exporter | Probes `https://<domain>/healthz` for every domain of a Dokku app with its proxy on |
 
    A service restarts when its config file changes.
 3. Reads the Dokku apps and their domains on every run and writes them
    to the probe list. Run the role again after adding an app or a domain.
+   Apps with their proxy off (`dokku proxy:disable`), such as a private
+   API, get no probe: nothing serves their default domain, so a probe would
+   only fail. Their Health check and Certificate panels read No data, as
+   their Traffic row does.
 4. Defines a `dokku_json` nginx log format and makes it Dokku's global
    access log format, so every app's access log is one JSON object per
    request: status, path (without the query string), `request_time` and
