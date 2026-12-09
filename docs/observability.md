@@ -159,16 +159,31 @@ worker's count rather than the sum.
 
 Metrics only one app has go in
 `roles/observability/files/dashboards/apps/<app>.json`, which the role adds
-to the Apps dashboard below the Jobs row. The file holds:
+to the Apps dashboard below the Jobs row. The dashboard is in Grafana's v2
+schema (`dashboard.grafana.app/v2`), and the file holds its pieces in that
+schema:
 
-- `templating`: one hidden variable on a metric only that app pushes, such
+- `variables`: one hidden variable on a metric only that app pushes, such
   as `label_values(kandili_notices_total{app="$app"}, app)`. It's empty for
-  every other app, so the section stays hidden.
-- `panels`: a row that repeats over that variable, then its panels, with
-  `gridPos.y` counting from 0. The role moves the section and the rows below
-  it into place.
+  every other app.
+- `elements`: the section's panels, keyed `panel-<id>`. Panel ids must be
+  unique across the dashboard: the main dashboard stays below 100, so give
+  each section its own hundred (Kandili uses 101 and up).
+- `row`: a `RowsLayoutRow` whose grid places those elements, and whose
+  `conditionalRendering` shows the row only while the variable matches `.+`.
 
-`kandili.json` is an example.
+`kandili.json` is an example. The Pages and Jobs rows are hidden the same
+way, on `otlp` and `jobs`.
+
+The rows are hidden by that rule, not by repeating them over the variable:
+Grafana 13 draws a row repeated over an empty variable once, so every app
+showed every section, and `or vector(0)` made the empty ones read as 0. The
+rule's `matches .+` rather than `notEquals ""` because an empty variable's
+value can be held as a list as well as a string, and `matches .+` is false
+for both when empty.
+
+To start a new section, build it in a scratch dashboard, then copy its
+pieces from `GET /apis/dashboard.grafana.app/v2/namespaces/default/dashboards/<uid>`.
 
 Prometheus writes a zero at each counter's start time, so a process's first
 increment, or a `dokku run` command's only one, counts in `increase()`.
