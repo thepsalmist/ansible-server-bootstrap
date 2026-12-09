@@ -10,7 +10,7 @@
     path: "{{ observability_dir }}/grafana/{{ item }}"
     state: directory
     mode: "0755"
-  loop: [datasources, dashboards, dashboards/json/Overview, dashboards/json/Details, downloads]
+  loop: [datasources, dashboards, dashboards/json/Overview, dashboards/json/Details, alerting, downloads]
 
 - name: Write Grafana's datasources
   ansible.builtin.template:
@@ -26,6 +26,18 @@
     mode: "0644"
   register: observability_grafana_provider
 
+# Owned by Grafana's user: the bot token keeps it from being world-readable.
+- name: Write Grafana's alerts and where they're sent
+  ansible.builtin.template:
+    src: grafana-alerting.yaml
+    dest: "{{ observability_dir }}/grafana/alerting/alerting.yaml"
+    owner: "472"
+    group: "472"
+    mode: "0600"
+  when: observability_grafana_telegram_bot_token | length > 0
+  register: observability_grafana_alerting
+  no_log: true
+
 - name: Read whether Grafana is deployed
   ansible.builtin.command: dokku ps:report grafana --deployed
   register: observability_grafana_deployed
@@ -34,11 +46,12 @@
   check_mode: false
 
 # Before the dashboards are written: Grafana only re-files a dashboard whose file changed.
-- name: Restart Grafana to load its datasources and dashboard provider
+- name: Restart Grafana to load its datasources, dashboard provider and alerts
   ansible.builtin.command: dokku ps:restart grafana
   when: >-
     observability_grafana_deployed.stdout == 'true'
-    and (observability_grafana_datasources is changed or observability_grafana_provider is changed)
+    and (observability_grafana_datasources is changed or observability_grafana_provider is changed
+         or observability_grafana_alerting is changed)
   changed_when: true
 
 - name: Remove dashboards from before the folder layout

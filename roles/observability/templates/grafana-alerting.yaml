@@ -1,0 +1,53 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Telegram
+    receivers:
+      - uid: telegram
+        type: telegram
+        settings:
+          bottoken: {{ observability_grafana_telegram_bot_token | to_json }}
+          chatid: {{ observability_grafana_telegram_chat_id | string | to_json }}
+
+policies:
+  - orgId: 1
+    receiver: Telegram
+    group_by: [grafana_folder, alertname]
+
+groups:
+  - orgId: 1
+    name: Milemind
+    folder: Alerts
+    interval: 5m
+    rules:
+      - uid: milemind-ai-cost
+        title: Milemind AI cost
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(milemind_ai_cost_USD_total{app="milemind-api"}[24h] anchored))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [{{ observability_milemind_ai_cost_alert_usd }}]
+        # No AI calls in a day means no cost, not a broken metric.
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: Milemind's AI calls cost more than USD {{ observability_milemind_ai_cost_alert_usd }} in the last 24 hours.
+          description: A is the cost in USD. See the AI cost row on the Apps dashboard for milemind-api.

@@ -14,3 +14,6 @@ base_timezone: Etc/UTC
 # dokku_letsencrypt_email: you@example.com
 # observability_grafana_domain: monitoring.example.com
 # observability_grafana_admin_password: ""   # 16+ characters; see docs/observability.md to vault it
+# observability_grafana_telegram_bot_token: ""   # vault it too; empty skips alerting
+# observability_grafana_telegram_chat_id: ""
+# observability_milemind_ai_cost_alert_usd: 5
