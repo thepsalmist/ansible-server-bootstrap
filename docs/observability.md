@@ -80,6 +80,23 @@ dokku enter grafana web grafana cli admin reset-admin-password '<new password>'
 
 then update the variable to match.
 
+### Alerts
+
+Set `observability_grafana_telegram_bot_token` and
+`observability_grafana_telegram_chat_id` and the role provisions Grafana's
+alerting from `roles/observability/templates/grafana-alerting.yaml`: a
+Telegram contact point, a notification policy that sends every alert there,
+and the rules in the Alerts folder. Like the dashboards, they can't be edited
+in the UI. Without a token the role writes no alerting at all.
+
+To get the two values, create a bot with @BotFather, send it a message, and
+read the chat's `id` from `https://api.telegram.org/bot<token>/getUpdates`.
+Vault the token like the admin password.
+
+| Rule | Fires when |
+|---|---|
+| Milemind AI cost | `milemind-api`'s AI calls cost more than `observability_milemind_ai_cost_alert_usd` (USD) over the last 24 hours, summed across processes. Checked every 5 minutes |
+
 ## Labels
 
 Logs:
@@ -168,7 +185,7 @@ schema:
   every other app.
 - `elements`: the section's panels, keyed `panel-<id>`. Panel ids must be
   unique across the dashboard: the main dashboard stays below 100, so give
-  each section its own hundred (Kandili uses 101 and up).
+  each section its own hundred (Kandili uses 101 and up, `milemind-api` 201).
 - `row`: a `RowsLayoutRow` whose grid places those elements, and whose
   `conditionalRendering` shows the row only while the variable matches `.+`.
 
