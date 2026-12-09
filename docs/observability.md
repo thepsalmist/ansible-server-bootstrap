@@ -135,19 +135,21 @@ answered before URL routing have no `http.route`; Other requests groups them
 by status into static files, redirects, not found and other. The row is
 hidden for apps that don't push metrics.
 
-The Jobs row comes from three metrics named after the app, each with a
-`status` label, and `task` on the first two:
+The Jobs row comes from three metrics, each with a `status` label, and
+`task` on the first two:
 
 | Metric | Kind | `status` |
 |---|---|---|
-| `<app>.jobs` | counter, one per finished job | `succeeded`, `failed` or `aborted` |
-| `<app>.job.duration` | histogram, unit `s` | as above |
-| `<app>.queue.depth` | gauge | `todo` or `doing` |
+| `<prefix>.jobs` | counter, one per finished job | `succeeded`, `failed` or `aborted` |
+| `<prefix>.job.duration` | histogram, unit `s` | as above |
+| `<prefix>.queue.depth` | gauge | `todo` or `doing` |
 
-`<app>` is the Dokku app name, as in `OTEL_SERVICE_NAME`, so the row only
-works for app names without hyphens. It's hidden for apps without
-`<app>_jobs_total`. Every worker counts the same queue, so the queue panels
-take the highest worker's count rather than the sum.
+`<prefix>` can be anything: the row matches the names by their ending, such
+as `{__name__=~".+_jobs_total", app="$app"}`, and picks the app by the `app`
+label, which is `OTEL_SERVICE_NAME`. So Milemind's `milemind.jobs` shows
+under `app=milemind-api`. It's hidden for apps without a `*_jobs_total`.
+Every worker counts the same queue, so the queue panels take the highest
+worker's count rather than the sum.
 
 ### An app's own section
 

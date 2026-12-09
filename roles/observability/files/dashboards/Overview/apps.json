@@ -55,10 +55,10 @@
           "uid": "prometheus"
         },
         "query": {
-          "query": "label_values(${app}_jobs_total{app=\"$app\"}, app)",
+          "query": "label_values({__name__=~\".+_jobs_total\", app=\"$app\"}, app)",
           "refId": "jobs"
         },
-        "definition": "label_values(${app}_jobs_total{app=\"$app\"}, app)",
+        "definition": "label_values({__name__=~\".+_jobs_total\", app=\"$app\"}, app)",
         "refresh": 2
       }
     ]
@@ -637,7 +637,7 @@
       "description": "Jobs of any task that failed in the selected time range.",
       "targets": [
         {
-          "expr": "sum(increase(${app}_jobs_total{app=\"$app\", status=\"failed\"}[$__range] anchored)) or vector(0)",
+          "expr": "sum(increase({__name__=~\".+_jobs_total\", app=\"$app\", status=\"failed\"}[$__range] anchored)) or vector(0)",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -696,7 +696,7 @@
       "description": "Jobs waiting for a worker, and jobs running.",
       "targets": [
         {
-          "expr": "max(${app}_queue_depth{app=\"$app\", status=\"todo\"})",
+          "expr": "max({__name__=~\".+_queue_depth\", app=\"$app\", status=\"todo\"})",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -706,7 +706,7 @@
           "range": false
         },
         {
-          "expr": "max(${app}_queue_depth{app=\"$app\", status=\"doing\"})",
+          "expr": "max({__name__=~\".+_queue_depth\", app=\"$app\", status=\"doing\"})",
           "refId": "B",
           "datasource": {
             "type": "prometheus",
@@ -781,7 +781,7 @@
       "interval": "2m",
       "targets": [
         {
-          "expr": "max by (status) (max_over_time(${app}_queue_depth{app=\"$app\"}[$__interval]))",
+          "expr": "max by (status) (max_over_time({__name__=~\".+_queue_depth\", app=\"$app\"}[$__interval]))",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -860,7 +860,7 @@
       "interval": "1m",
       "targets": [
         {
-          "expr": "(sum by (task) (increase(${app}_jobs_total{app=\"$app\", status=\"failed\"}[$__interval] anchored)) > 0) * 0 + 2 or (sum by (task) (increase(${app}_jobs_total{app=\"$app\"}[$__interval] anchored)) > 0) * 0 + 1",
+          "expr": "(sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\", status=\"failed\"}[$__interval] anchored)) > 0) * 0 + 2 or (sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\"}[$__interval] anchored)) > 0) * 0 + 1",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -922,7 +922,7 @@
       "interval": "1m",
       "targets": [
         {
-          "expr": "sum by (task) (increase(${app}_jobs_total{app=\"$app\"}[$__range] anchored))",
+          "expr": "sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\"}[$__range] anchored))",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -933,7 +933,7 @@
           "format": "table"
         },
         {
-          "expr": "sum by (task) (increase(${app}_jobs_total{app=\"$app\", status=\"failed\"}[$__range] anchored)) or sum by (task) (increase(${app}_jobs_total{app=\"$app\"}[$__range] anchored)) * 0",
+          "expr": "sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\", status=\"failed\"}[$__range] anchored)) or sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\"}[$__range] anchored)) * 0",
           "refId": "B",
           "datasource": {
             "type": "prometheus",
@@ -944,7 +944,7 @@
           "format": "table"
         },
         {
-          "expr": "(sum by (task) (increase(${app}_jobs_total{app=\"$app\", status=\"succeeded\"}[$__range] anchored)) or sum by (task) (increase(${app}_jobs_total{app=\"$app\"}[$__range] anchored)) * 0) / sum by (task) (increase(${app}_jobs_total{app=\"$app\"}[$__range] anchored))",
+          "expr": "(sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\", status=\"succeeded\"}[$__range] anchored)) or sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\"}[$__range] anchored)) * 0) / sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\"}[$__range] anchored))",
           "refId": "C",
           "datasource": {
             "type": "prometheus",
@@ -955,7 +955,7 @@
           "format": "table"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le, task) (increase(${app}_job_duration_seconds_bucket{app=\"$app\"}[$__range] anchored)))",
+          "expr": "histogram_quantile(0.95, sum by (le, task) (increase({__name__=~\".+_job_duration_seconds_bucket\", app=\"$app\"}[$__range] anchored)))",
           "refId": "D",
           "datasource": {
             "type": "prometheus",
@@ -966,7 +966,7 @@
           "format": "table"
         },
         {
-          "expr": "sum by (task) (increase(${app}_jobs_total{app=\"$app\"}[$__interval] anchored))",
+          "expr": "sum by (task) (increase({__name__=~\".+_jobs_total\", app=\"$app\"}[$__interval] anchored))",
           "refId": "E",
           "datasource": {
             "type": "prometheus",
