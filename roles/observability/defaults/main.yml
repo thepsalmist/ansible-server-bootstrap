@@ -20,6 +20,7 @@ observability_grafana_admin_password: ""
 observability_grafana_telegram_bot_token: ""
 observability_grafana_telegram_chat_id: ""
 observability_milemind_ai_cost_alert_usd: 5
+observability_healthchecks_ping_url: ""
 observability_grafana_version: 13.2.2
 observability_grafana_node_dashboard_revision: 45
 observability_grafana_node_dashboard_checksum: sha256:184c6b7409f306da75525d7772f71945b10cea23ad16b5d78c4698ea0ea51986

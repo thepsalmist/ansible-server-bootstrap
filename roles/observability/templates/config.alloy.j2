@@ -76,6 +76,17 @@ loki.source.file "fail2ban" {
   forward_to = [loki.write.default.receiver]
 }
 
+local.file_match "letsencrypt" {
+  path_targets = [{"__path__" = "/var/log/dokku/letsencrypt.log", "job" = "letsencrypt"}]
+}
+
+loki.source.file "letsencrypt" {
+  targets    = local.file_match.letsencrypt.targets
+  forward_to = [loki.write.default.receiver]
+  // Old lines would get the time they're read, and fire the renewal alert for failures long past.
+  tail_from_end = true
+}
+
 loki.relabel "journal" {
   forward_to = []
 

@@ -17,3 +17,4 @@ base_timezone: Etc/UTC
 # observability_grafana_telegram_bot_token: ""   # vault it too; empty skips alerting
 # observability_grafana_telegram_chat_id: ""
 # observability_milemind_ai_cost_alert_usd: 5
+# observability_healthchecks_ping_url: ""   # vault it; empty skips the Watchdog

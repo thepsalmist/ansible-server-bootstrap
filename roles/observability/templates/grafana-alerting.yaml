@@ -1,3 +1,42 @@
+{% macro rule(uid, title, expr, type, value, summary, for='0s', datasource='prometheus', description='') %}
+      - uid: {{ uid }}
+        title: {{ title }}
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: {{ datasource }}
+            model:
+              refId: A
+              expr: {{ expr | to_json }}
+{% if datasource == 'loki' %}
+              queryType: instant
+{% else %}
+              instant: true
+{% endif %}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: {{ type }}
+                    params: [{{ value }}]
+        noDataState: OK
+        execErrState: Error
+        for: {{ for }}
+        annotations:
+          summary: {{ summary | to_json }}
+{% if description %}
+          description: {{ description | to_json }}
+{% endif %}
+{% endmacro %}
+{% set nginx = '{job="nginx"} | json status, request_time, user_agent | user_agent !~ "Blackbox-Exporter/.*"' %}
+{% set jobs = '{__name__=~".+_jobs_total"' %}
 apiVersion: 1
 
 contactPoints:
@@ -9,45 +48,116 @@ contactPoints:
         settings:
           bottoken: {{ observability_grafana_telegram_bot_token | to_json }}
           chatid: {{ observability_grafana_telegram_chat_id | string | to_json }}
+{% if observability_healthchecks_ping_url %}
+  - orgId: 1
+    name: healthchecks.io
+    receivers:
+      - uid: healthchecks
+        type: webhook
+        settings:
+          url: {{ observability_healthchecks_ping_url | to_json }}
+          httpMethod: POST
+{% endif %}
 
 policies:
   - orgId: 1
     receiver: Telegram
-    group_by: [grafana_folder, alertname]
+    group_by: [alertname, app]
+{% if observability_healthchecks_ping_url %}
+    routes:
+      - receiver: healthchecks.io
+        object_matchers: [[alertname, "=", Watchdog]]
+        group_wait: 0s
+        group_interval: 1m
+        repeat_interval: 5m
+{% endif %}
 
 groups:
+  - orgId: 1
+    name: Server
+    folder: Alerts
+    interval: 1m
+    rules:
+{{ rule('disk-full', 'Disk over 80%',
+        'max by (mountpoint) (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs|fuse.*"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs|fuse.*"})',
+        'gt', 0.8, 'A disk is more than 80% full. A is the fraction used.', for='5m') }}
+{{ rule('memory-high', 'Memory over 90%',
+        '1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes',
+        'gt', 0.9, 'Memory has been more than 90% used for 10 minutes. A is the fraction used.', for='10m') }}
+{{ rule('target-down', 'Scrape target down',
+        'up', 'lt', 1, 'Prometheus has failed to scrape this target for 5 minutes.', for='5m') }}
+{{ rule('container-oom', 'Container OOM kill',
+        'sum by (app) (increase(container_oom_events_total{app!=""}[10m]))',
+        'gt', 0, "The kernel killed a process in one of this app's containers for running out of memory.") }}
+{{ rule('container-restarts', 'Container restart loop',
+        'max by (app) (changes(container_start_time_seconds{app!=""}[15m]))',
+        'gt', 2, 'One of the containers of this app has restarted more than twice in 15 minutes.') }}
+
+  - orgId: 1
+    name: Apps
+    folder: Alerts
+    interval: 1m
+    rules:
+{{ rule('health-check', 'Health check failing',
+        'min by (app, instance) (probe_success)',
+        'lt', 1, "The app's /healthz probe has failed for 3 minutes.", for='3m') }}
+{{ rule('nginx-5xx', 'Server errors over 5%',
+        'sum by (app) (count_over_time(' ~ nginx ~ ' | status >= 500 [5m])) / (sum by (app) (count_over_time(' ~ nginx ~ ' [5m])) >= 20)',
+        'gt', 0.05, "More than 5% of the app's requests through nginx have been answered with 5xx for 5 minutes. A is the fraction.",
+        for='5m', datasource='loki') }}
+{{ rule('nginx-slow', 'Slow responses',
+        'quantile_over_time(0.95, ' ~ nginx ~ ' | unwrap request_time [5m]) by (app) and on (app) (sum by (app) (count_over_time(' ~ nginx ~ ' [5m])) >= 20)',
+        'gt', 2, "The app's 95th percentile response time through nginx has been over 2 seconds for 5 minutes. A is in seconds.",
+        for='5m', datasource='loki') }}
+{# 25h, not 24h: the alert stays firing until the next daily run has finished, however long either run took. #}
+{{ rule('certificate-renewal', 'Certificate renewal failed',
+        'sum(count_over_time({job="letsencrypt"} |= "failed to have their certificates renewed" [25h]))',
+        'gt', 0, "Dokku's daily Let's Encrypt renewal failed for one or more apps. See /var/log/dokku/letsencrypt.log.",
+        datasource='loki') }}
+
+  - orgId: 1
+    name: Jobs
+    folder: Alerts
+    interval: 1m
+    rules:
+{# Apps retry failed jobs and count every failed attempt, so one failure that a retry fixes isn't worth an alert. #}
+{{ rule('task-failing', 'Task failing',
+        'sum by (app, task) (increase(' ~ jobs ~ ', status="failed"}[1h] anchored)) unless on (app, task) (sum by (app, task) (increase(' ~ jobs ~ ', status="succeeded"}[1h] anchored)) > 0)',
+        'gt', 2, 'A background task has failed 3 or more times in the last hour without succeeding once. A is the number of failures.') }}
+{{ rule('kandili-fetch-failing', 'Kandili fetch_notices failing',
+        'sum(increase(' ~ jobs ~ ', app="kandili", task="fetch_notices", status="failed"}[75m] anchored))',
+        'gt', 1, 'fetch_notices has failed two hourly runs in a row.') }}
+{{ rule('kandili-notice-failed', 'Kandili notice failed',
+        'sum(increase(kandili_notices_total{app="kandili", status="failed"}[10m] anchored))',
+        'gt', 0, 'A notice was marked failed. A is the number in the last 10 minutes.') }}
+{# Checked 06:00-20:00 UTC: earlier, the 3 hours before cover the night, when fetch_notices doesn't run. #}
+{{ rule('kandili-fetch-silent', 'Kandili fetch_notices silent',
+        '(sum(increase(' ~ jobs ~ ', app="kandili", task="fetch_notices", status="succeeded"}[3h] anchored)) or vector(0)) and on () (hour() >= 6 < 20)',
+        'lt', 1, 'fetch_notices has not succeeded in 3 hours. The worker may be down or its schedule stopped.') }}
+
   - orgId: 1
     name: Milemind
     folder: Alerts
     interval: 5m
     rules:
-      - uid: milemind-ai-cost
-        title: Milemind AI cost
-        condition: B
-        data:
-          - refId: A
-            relativeTimeRange:
-              from: 600
-              to: 0
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: sum(increase(milemind_ai_cost_USD_total{app="milemind-api"}[24h] anchored))
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator:
-                    type: gt
-                    params: [{{ observability_milemind_ai_cost_alert_usd }}]
-        # No AI calls in a day means no cost, not a broken metric.
-        noDataState: OK
-        execErrState: Error
-        for: 0s
-        annotations:
-          summary: Milemind's AI calls cost more than USD {{ observability_milemind_ai_cost_alert_usd }} in the last 24 hours.
-          description: A is the cost in USD. See the AI cost row on the Apps dashboard for milemind-api.
+{{ rule('milemind-ai-cost', 'Milemind AI cost',
+        'sum(increase(milemind_ai_cost_USD_total{app="milemind-api"}[24h] anchored))',
+        'gt', observability_milemind_ai_cost_alert_usd,
+        "Milemind's AI calls cost more than USD " ~ observability_milemind_ai_cost_alert_usd ~ ' in the last 24 hours.',
+        description='A is the cost in USD. See the AI cost row on the Apps dashboard for milemind-api.') }}
+{% if observability_healthchecks_ping_url %}
+
+  - orgId: 1
+    name: Watchdog
+    folder: Alerts
+    interval: 1m
+    rules:
+{{ rule('watchdog', 'Watchdog', 'vector(1)', 'gt', 0,
+        'Always firing. Each notification pings healthchecks.io, which alerts when the pings stop.') }}
+{% else %}
+
+{# Grafana keeps a provisioned rule that leaves this file, and the Watchdog would fall through to Telegram. #}
+deleteRules:
+  - orgId: 1
+    uid: watchdog
+{% endif %}

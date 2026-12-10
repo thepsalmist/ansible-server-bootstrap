@@ -35,6 +35,7 @@ there too.
 | `observability_grafana_telegram_bot_token` | `""` | Telegram bot token Grafana sends alerts with. Empty skips alerting |
 | `observability_grafana_telegram_chat_id` | `""` | Telegram chat the alerts go to |
 | `observability_milemind_ai_cost_alert_usd` | `5` | Alert when Milemind's AI calls cost more than this many US dollars in 24 hours |
+| `observability_healthchecks_ping_url` | `""` | healthchecks.io ping URL for the dead-man's switch. Empty skips it |
 | `observability_grafana_node_dashboard_revision`, `..._checksum` | `45` | Node Exporter Full revision from grafana.com, and its sha256 |
 | `observability_*_version` | see `roles/observability/defaults` | Image tag for each service. Bump to upgrade |
 

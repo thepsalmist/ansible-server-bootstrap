@@ -12,7 +12,7 @@
    | Prometheus | Metrics, kept for `observability_prometheus_retention` |
    | Loki | Logs, kept for `observability_loki_retention` |
    | Tempo | Traces, kept for `observability_tempo_retention` |
-   | Alloy | Ships container logs, Dokku's nginx access logs, `/var/log/fail2ban.log` and the journal units in `observability_journal_units`. Receives apps' OTLP traces and metrics and forwards them to Tempo and Prometheus |
+   | Alloy | Ships container logs, Dokku's nginx access logs, its Let's Encrypt renewal log, `/var/log/fail2ban.log` and the journal units in `observability_journal_units`. Receives apps' OTLP traces and metrics and forwards them to Tempo and Prometheus |
    | node-exporter | Host metrics |
    | cAdvisor | Per-container CPU, memory and network |
    | blackbox-exporter | Probes `https://<domain>/healthz` for every domain of a Dokku app with its proxy on |
@@ -85,17 +85,48 @@ then update the variable to match.
 Set `observability_grafana_telegram_bot_token` and
 `observability_grafana_telegram_chat_id` and the role provisions Grafana's
 alerting from `roles/observability/templates/grafana-alerting.yaml`: a
-Telegram contact point, a notification policy that sends every alert there,
-and the rules in the Alerts folder. Like the dashboards, they can't be edited
-in the UI. Without a token the role writes no alerting at all.
+Telegram contact point, a notification policy that groups alerts by
+`alertname` and `app` and sends them there, and the rules in the Alerts
+folder. Like the dashboards, they can't be edited in the UI. Without a token
+the role writes no alerting at all.
 
 To get the two values, create a bot with @BotFather, send it a message, and
 read the chat's `id` from `https://api.telegram.org/bot<token>/getUpdates`.
 Vault the token like the admin password.
 
+Rules that read a value per app, such as `app` or `instance`, cover new apps
+without new rules. A rule with no data, such as no failed jobs, stays quiet.
+
 | Rule | Fires when |
 |---|---|
+| Disk over 80% | A filesystem has been more than 80% full for 5 minutes |
+| Memory over 90% | Memory has been more than 90% used for 10 minutes |
+| Scrape target down | Prometheus has failed to scrape a target for 5 minutes |
+| Container OOM kill | The kernel killed a process in an app's container for running out of memory |
+| Container restart loop | One of an app's containers started more than twice in 15 minutes |
+| Health check failing | An app's `/healthz` probe has failed for 3 minutes |
+| Server errors over 5% | More than 5% of an app's requests through nginx got a 5xx, for 5 minutes. Apps with fewer than 20 requests in 5 minutes are skipped, and health-check probes are excluded |
+| Slow responses | An app's p95 `request_time` through nginx has been over 2 seconds for 5 minutes, with the same skips |
+| Certificate renewal failed | Dokku's daily `letsencrypt:auto-renew` cron job logged that one or more apps failed to renew, in `/var/log/dokku/letsencrypt.log`. Stays firing until a later run succeeds |
+| Task failing | A background task failed 3 or more times in the last hour without succeeding once, from `*_jobs_total`. Apps retry failed jobs and count each failed attempt, so one failure that a retry fixes stays quiet |
+| Kandili fetch_notices failing | `fetch_notices` failed twice within 75 minutes: two hourly runs in a row |
+| Kandili notice failed | `kandili_notices_total{status="failed"}` went up |
+| Kandili fetch_notices silent | No successful `fetch_notices` in 3 hours, checked 06:00–20:00 UTC (09:00–23:00 EAT). A worker that exports nothing reads as none |
 | Milemind AI cost | `milemind-api`'s AI calls cost more than `observability_milemind_ai_cost_alert_usd` (USD) over the last 24 hours, summed across processes. Checked every 5 minutes |
+
+Kandili's rules match its job counter by name ending like the Jobs
+row does, so they keep working once the job metrics are renamed to
+`procrastinate_jobs_total`.
+
+#### Dead-man's switch
+
+Grafana can't report the server being down. Set
+`observability_healthchecks_ping_url` to a healthchecks.io check's ping URL
+and the role adds a Watchdog rule that is always firing, sent only to that
+URL every 5 minutes. Give the check a period of 5 minutes and a grace time
+of 10, and connect it to the same Telegram chat: when the pings stop,
+healthchecks.io alerts there. Vault the URL; anyone with it can ping the
+check.
 
 ## Labels
 
@@ -103,7 +134,7 @@ Logs:
 
 | Label | Value |
 |---|---|
-| `job` | `docker`, `nginx`, `journal` or `fail2ban` |
+| `job` | `docker`, `nginx`, `journal`, `fail2ban` or `letsencrypt` |
 | `app`, `process_type` | From Dokku's container labels, and `app` from the nginx log's file name |
 | `container`, `stream` | Container name, `stdout` or `stderr` |
 | `unit` | systemd unit, for journal entries |
